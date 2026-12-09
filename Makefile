@@ -1,4 +1,4 @@
-.PHONY: infra-up infra-down proto swagger migrate-up migrate-down run-metadata run-gateway build-all test
+.PHONY: infra-up infra-down proto swagger migrate-up migrate-down run-metadata run-gateway run-worker build-all test
 
 DATABASE_URL ?= postgres://assetflow:assetflow_secret@localhost:5433/assetflow?sslmode=disable
 
@@ -30,9 +30,13 @@ run-metadata:
 run-gateway:
 	go run ./cmd/api-gateway
 
+run-worker:
+	go run ./cmd/media-worker
+
 build-all:
 	go build -o bin/metadata-service ./cmd/metadata-service
 	go build -o bin/api-gateway ./cmd/api-gateway
+	go build -o bin/media-worker ./cmd/media-worker
 
 test:
 	go test -v ./...

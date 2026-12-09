@@ -56,6 +56,9 @@ make run-metadata
 
 # 4. Terminal 2 — Start REST api-gateway (port 8081)
 make run-gateway
+
+# 5. Terminal 3 — Start Redpanda media-worker
+make run-worker
 ```
 
 ### Local Developer Consoles
@@ -70,5 +73,5 @@ make run-gateway
 
 - [x] **Protobuf Contract & `metadata-service` (gRPC + PostgreSQL):** Versioned `metadata.proto` contract (8 RPCs), generated Go gRPC stubs, PostgreSQL schema & migrations (`users`, `media_assets`, `asset_variants`), anti-IDOR enforcement, atomic state transitions, idempotent variant upserts, structured JSON gRPC logging interceptor, native gRPC Health & Reflection, and `bufconn` unit tests.
 - [x] **`api-gateway` (REST + JWT + S3 Presigned URLs + Redpanda Producer):** Gin HTTP API with Swagger, JWT auth via gRPC, AWS S3 SDK v2 dual-endpoint presigner (RustFS / MinIO / AWS S3), `HeadObject` upload verification, gRPC-to-HTTP error mapping, and `franz-go` Kafka event publishing partitioned by `asset_id`.
-- [ ] **`media-worker` (Kafka Consumer + File Security + Image Processing):** `franz-go` consumer group, magic-byte validation, SHA-256 checksum, EXIF GPS stripping, multi-resolution thumbnail/medium generation, and Dead Letter Topic (`media.uploaded.dlq`).
+- [x] **`media-worker` (Kafka Consumer + File Security + Image Processing):** `franz-go` consumer group with manual offset commits, magic-byte anti-spoofing validation, SHA-256 checksum, EXIF GPS stripping via clean re-encoding, proportional multi-resolution variants (`thumbnail` 300px, `medium` 1080px), transient backoff retry, and Dead Letter Topic (`media.uploaded.dlq`).
 - [ ] **Observability, Containers, Kubernetes & CI/CD:** OpenTelemetry distributed tracing (Jaeger), Prometheus `/metrics`, distroless multi-stage containers, Kubernetes/Helm manifests + HPA, and GitHub Actions CI/CD.
