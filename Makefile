@@ -1,9 +1,9 @@
-.PHONY: infra-up infra-down proto migrate-up migrate-down run-metadata build-metadata test
+.PHONY: infra-up infra-down proto swagger migrate-up migrate-down run-metadata run-gateway build-all test
 
 DATABASE_URL ?= postgres://assetflow:assetflow_secret@localhost:5433/assetflow?sslmode=disable
 
 infra-up:
-	docker compose up -d postgres minio minio-init redpanda redpanda-console jaeger
+	docker compose up -d postgres rustfs redpanda redpanda-console jaeger
 
 infra-down:
 	docker compose down
@@ -15,6 +15,9 @@ proto:
 		-I proto \
 		proto/metadata/v1/metadata.proto
 
+swagger:
+	swag init -g cmd/api-gateway/main.go -o docs --parseDependency --parseInternal
+
 migrate-up:
 	migrate -path migrations -database "$(DATABASE_URL)" up
 
@@ -24,8 +27,12 @@ migrate-down:
 run-metadata:
 	go run ./cmd/metadata-service
 
-build-metadata:
+run-gateway:
+	go run ./cmd/api-gateway
+
+build-all:
 	go build -o bin/metadata-service ./cmd/metadata-service
+	go build -o bin/api-gateway ./cmd/api-gateway
 
 test:
 	go test -v ./...
