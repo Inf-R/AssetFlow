@@ -1,0 +1,3 @@
+DROP TABLE IF EXISTS asset_variants;
+DROP TABLE IF EXISTS media_assets;
+DROP TABLE IF EXISTS users;

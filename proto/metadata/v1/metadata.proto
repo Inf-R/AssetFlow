@@ -1,0 +1,162 @@
+syntax = "proto3";
+
+package assetflow.metadata.v1;
+
+option go_package = "github.com/Inf-R/assetflow/gen/proto/metadata/v1;metadatav1";
+
+import "google/protobuf/timestamp.proto";
+
+enum AssetStatus {
+  ASSET_STATUS_UNSPECIFIED = 0;
+  ASSET_STATUS_PENDING_UPLOAD = 1;
+  ASSET_STATUS_PROCESSING = 2;
+  ASSET_STATUS_READY = 3;
+  ASSET_STATUS_FAILED = 4;
+}
+
+message User {
+  string id = 1;
+  string email = 2;
+  string full_name = 3;
+  string password_hash = 4;
+  google.protobuf.Timestamp created_at = 5;
+}
+
+message AssetVariant {
+  string id = 1;
+  string asset_id = 2;
+  string variant_name = 3;
+  string object_key = 4;
+  string mime_type = 5;
+  int32 width = 6;
+  int32 height = 7;
+  int64 size_bytes = 8;
+  google.protobuf.Timestamp created_at = 9;
+}
+
+message MediaAsset {
+  string id = 1;
+  string owner_id = 2;
+  string original_filename = 3;
+  string declared_mime_type = 4;
+  string detected_mime_type = 5;
+  int64 size_bytes = 6;
+  string sha256_checksum = 7;
+  string raw_object_key = 8;
+  int32 original_width = 9;
+  int32 original_height = 10;
+  AssetStatus status = 11;
+  string failure_reason = 12;
+  repeated AssetVariant variants = 13;
+  google.protobuf.Timestamp created_at = 14;
+  google.protobuf.Timestamp updated_at = 15;
+}
+
+// --- User RPCs ---
+
+message CreateUserRequest {
+  string email = 1;
+  string full_name = 2;
+  string password_hash = 3;
+}
+
+message CreateUserResponse {
+  User user = 1;
+}
+
+message GetUserByEmailRequest {
+  string email = 1;
+}
+
+message GetUserByEmailResponse {
+  User user = 1;
+}
+
+// --- Asset RPCs ---
+
+message CreateAssetRequest {
+  string asset_id = 1;
+  string owner_id = 2;
+  string original_filename = 3;
+  string declared_mime_type = 4;
+  int64 size_bytes = 5;
+  string raw_object_key = 6;
+}
+
+message CreateAssetResponse {
+  MediaAsset asset = 1;
+}
+
+message GetAssetRequest {
+  string asset_id = 1;
+  // When requester_id is non-empty, ownership is enforced (anti-IDOR).
+  // Internal workers may omit requester_id to fetch system-level metadata.
+  string requester_id = 2;
+}
+
+message GetAssetResponse {
+  MediaAsset asset = 1;
+}
+
+message ListUserAssetsRequest {
+  string owner_id = 1;
+  int32 limit = 2;
+  int32 offset = 3;
+}
+
+message ListUserAssetsResponse {
+  repeated MediaAsset assets = 1;
+}
+
+message MarkAssetProcessingRequest {
+  string asset_id = 1;
+  string owner_id = 2;
+  int64 actual_size_bytes = 3;
+}
+
+message MarkAssetProcessingResponse {
+  MediaAsset asset = 1;
+}
+
+message VariantInput {
+  string variant_name = 1;
+  string object_key = 2;
+  string mime_type = 3;
+  int32 width = 4;
+  int32 height = 5;
+  int64 size_bytes = 6;
+}
+
+message MarkAssetReadyRequest {
+  string asset_id = 1;
+  string detected_mime_type = 2;
+  string sha256_checksum = 3;
+  int32 original_width = 4;
+  int32 original_height = 5;
+  repeated VariantInput variants = 6;
+}
+
+message MarkAssetReadyResponse {
+  MediaAsset asset = 1;
+}
+
+message MarkAssetFailedRequest {
+  string asset_id = 1;
+  string failure_reason = 2;
+}
+
+message MarkAssetFailedResponse {
+  MediaAsset asset = 1;
+}
+
+service MetadataService {
+  rpc CreateUser(CreateUserRequest) returns (CreateUserResponse);
+  rpc GetUserByEmail(GetUserByEmailRequest) returns (GetUserByEmailResponse);
+
+  rpc CreateAsset(CreateAssetRequest) returns (CreateAssetResponse);
+  rpc GetAsset(GetAssetRequest) returns (GetAssetResponse);
+  rpc ListUserAssets(ListUserAssetsRequest) returns (ListUserAssetsResponse);
+  rpc MarkAssetProcessing(MarkAssetProcessingRequest) returns (MarkAssetProcessingResponse);
+  rpc MarkAssetReady(MarkAssetReadyRequest) returns (MarkAssetReadyResponse);
+  rpc MarkAssetFailed(MarkAssetFailedRequest) returns (MarkAssetFailedResponse);
+}
