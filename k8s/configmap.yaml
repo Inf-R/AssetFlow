@@ -1,0 +1,37 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: assetflow-config
+  namespace: assetflow
+data:
+  APP_ENV: "production"
+  LOG_LEVEL: "info"
+  METADATA_GRPC_PORT: "50051"
+  METADATA_GRPC_ADDR: "metadata-service:50051"
+  GATEWAY_HTTP_PORT: "8081"
+  S3_REGION: "us-east-1"
+  S3_BUCKET: "assetflow-media"
+  S3_USE_SSL: "true"
+  PRESIGN_UPLOAD_TTL: "5m"
+  PRESIGN_DOWNLOAD_TTL: "1m"
+  MAX_UPLOAD_SIZE_BYTES: "15728640"
+  KAFKA_BROKERS: "redpanda:9092"
+  KAFKA_TOPIC_MEDIA_UPLOADED: "media.uploaded"
+  KAFKA_TOPIC_MEDIA_DLQ: "media.uploaded.dlq"
+  KAFKA_CONSUMER_GROUP: "assetflow-media-workers"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "jaeger-collector:4317"
+---
+# Template only — populate via Sealed Secrets / External Secrets Operator in production
+apiVersion: v1
+kind: Secret
+metadata:
+  name: assetflow-secrets
+  namespace: assetflow
+type: Opaque
+stringData:
+  DATABASE_URL: "postgres://assetflow:REPLACE_ME@postgres:5432/assetflow?sslmode=require"
+  JWT_SECRET: "REPLACE_WITH_STRONG_32_CHAR_SECRET"
+  S3_ENDPOINT: "s3.us-east-1.amazonaws.com"
+  S3_PUBLIC_ENDPOINT: "s3.us-east-1.amazonaws.com"
+  S3_ACCESS_KEY: "REPLACE_ME"
+  S3_SECRET_KEY: "REPLACE_ME"

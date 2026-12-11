@@ -1,7 +1,15 @@
-.PHONY: infra-up infra-down proto swagger migrate-up migrate-down run-metadata run-gateway run-worker build-all test
+.PHONY: up down infra-up infra-down proto swagger migrate-up migrate-down run-metadata run-gateway run-worker build-all test
 
 DATABASE_URL ?= postgres://assetflow:assetflow_secret@localhost:5433/assetflow?sslmode=disable
 
+# One-command full-stack containerized AssetFlow (all 9 containers)
+up:
+	docker compose up -d --build
+
+down:
+	docker compose down
+
+# Infrastructure only (when running Go services natively)
 infra-up:
 	docker compose up -d postgres rustfs redpanda redpanda-console jaeger
 

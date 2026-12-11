@@ -1,0 +1,13 @@
+.git
+.gitignore
+.env
+.env.local
+bin/
+k8s/
+*.exe
+*.test
+*.out
+coverage.html
+README.md
+docker-compose.yml
+Makefile
