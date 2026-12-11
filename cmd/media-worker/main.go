@@ -7,12 +7,15 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	metadatav1 "github.com/Inf-R/assetflow/gen/proto/metadata/v1"
 	"github.com/Inf-R/assetflow/internal/config"
 	"github.com/Inf-R/assetflow/internal/worker"
 	workerkafka "github.com/Inf-R/assetflow/internal/worker/kafka"
 	"github.com/Inf-R/assetflow/pkg/s3client"
+	"github.com/Inf-R/assetflow/pkg/telemetry"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
@@ -30,10 +33,22 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	// 1. gRPC client to metadata-service
+	shutdownTracer, err := telemetry.InitTracer(ctx, "media-worker", cfg.OTLPEndpoint)
+	if err != nil {
+		logger.Warn("failed to initialize OpenTelemetry tracer, continuing without tracing", slog.Any("error", err))
+	} else {
+		defer func() {
+			shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = shutdownTracer(shutCtx)
+		}()
+	}
+
+	// 1. gRPC client to metadata-service with OTel trace propagation
 	grpcConn, err := grpc.NewClient(
 		cfg.MetadataGRPCAddr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithStatsHandler(otelgrpc.NewClientHandler()),
 	)
 	if err != nil {
 		logger.Error("failed to connect to metadata-service gRPC", slog.Any("error", err))

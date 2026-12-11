@@ -2,25 +2,36 @@ package main
 
 import (
 	"context"
+	"flag"
 	"log/slog"
 	"net"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	metadatav1 "github.com/Inf-R/assetflow/gen/proto/metadata/v1"
 	"github.com/Inf-R/assetflow/internal/config"
 	"github.com/Inf-R/assetflow/internal/metadata/grpcserver"
 	"github.com/Inf-R/assetflow/internal/metadata/repository"
 	"github.com/Inf-R/assetflow/internal/metadata/service"
+	"github.com/Inf-R/assetflow/pkg/telemetry"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/reflection"
 )
 
 func main() {
+	healthCheck := flag.Bool("healthcheck", false, "run gRPC health probe against local metadata-service and exit")
+	flag.Parse()
+	if *healthCheck {
+		os.Exit(runGRPCHealthProbe())
+	}
+
 	cfg, err := config.LoadMetadata()
 	if err != nil {
 		slog.Error("failed to load metadata-service config", slog.Any("error", err))
@@ -31,6 +42,18 @@ func main() {
 	slog.SetDefault(logger)
 
 	ctx := context.Background()
+
+	shutdownTracer, err := telemetry.InitTracer(ctx, "metadata-service", cfg.OTLPEndpoint)
+	if err != nil {
+		logger.Warn("failed to initialize OpenTelemetry tracer, continuing without tracing", slog.Any("error", err))
+	} else {
+		defer func() {
+			shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = shutdownTracer(shutCtx)
+		}()
+	}
+
 	pool, err := repository.NewPool(ctx, cfg.DatabaseURL, cfg.DBMaxConns, cfg.DBMinConns)
 	if err != nil {
 		logger.Error("failed to connect to PostgreSQL", slog.Any("error", err))
@@ -43,17 +66,16 @@ func main() {
 	srv := grpcserver.New(svc)
 
 	grpcSrv := grpc.NewServer(
+		grpc.StatsHandler(otelgrpc.NewServerHandler()),
 		grpc.UnaryInterceptor(grpcserver.LoggingInterceptor(logger)),
 	)
 	metadatav1.RegisterMetadataServiceServer(grpcSrv, srv)
 
-	// Register standard gRPC Health Checking Protocol (Kubernetes native probe compatible)
 	healthSrv := health.NewServer()
 	healthSrv.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
 	healthSrv.SetServingStatus("assetflow.metadata.v1.MetadataService", healthpb.HealthCheckResponse_SERVING)
 	healthpb.RegisterHealthServer(grpcSrv, healthSrv)
 
-	// Enable server reflection in non-production for easy grpcurl / Postman testing
 	if cfg.AppEnv != "production" {
 		reflection.Register(grpcSrv)
 	}
@@ -82,6 +104,27 @@ func main() {
 	healthSrv.Shutdown()
 	grpcSrv.GracefulStop()
 	logger.Info("metadata-service stopped cleanly")
+}
+
+func runGRPCHealthProbe() int {
+	port := os.Getenv("METADATA_GRPC_PORT")
+	if port == "" {
+		port = "50051"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	conn, err := grpc.NewClient("127.0.0.1:"+port, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		return 1
+	}
+	defer func() { _ = conn.Close() }()
+
+	resp, err := healthpb.NewHealthClient(conn).Check(ctx, &healthpb.HealthCheckRequest{})
+	if err != nil || resp.GetStatus() != healthpb.HealthCheckResponse_SERVING {
+		return 1
+	}
+	return 0
 }
 
 func newLogger(levelStr string) *slog.Logger {

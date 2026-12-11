@@ -11,12 +11,13 @@ import (
 )
 
 type MetadataConfig struct {
-	AppEnv      string
-	LogLevel    string
-	DatabaseURL string
-	DBMaxConns  int32
-	DBMinConns  int32
-	GRPCPort    string
+	AppEnv       string
+	LogLevel     string
+	DatabaseURL  string
+	DBMaxConns   int32
+	DBMinConns   int32
+	GRPCPort     string
+	OTLPEndpoint string
 }
 
 type S3Config struct {
@@ -42,6 +43,7 @@ type GatewayConfig struct {
 	S3                      S3Config
 	KafkaBrokers            []string
 	KafkaTopicMediaUploaded string
+	OTLPEndpoint            string
 }
 
 type WorkerConfig struct {
@@ -54,6 +56,7 @@ type WorkerConfig struct {
 	KafkaTopicMediaDLQ      string
 	KafkaConsumerGroup      string
 	MaxUploadSizeBytes      int64
+	OTLPEndpoint            string
 }
 
 func LoadMetadata() (*MetadataConfig, error) {
@@ -69,12 +72,13 @@ func LoadMetadata() (*MetadataConfig, error) {
 	}
 
 	cfg := &MetadataConfig{
-		AppEnv:      getEnv("APP_ENV", "development"),
-		LogLevel:    getEnv("LOG_LEVEL", "info"),
-		DatabaseURL: os.Getenv("DATABASE_URL"),
-		DBMaxConns:  maxConns,
-		DBMinConns:  minConns,
-		GRPCPort:    getEnv("METADATA_GRPC_PORT", "50051"),
+		AppEnv:       getEnv("APP_ENV", "development"),
+		LogLevel:     getEnv("LOG_LEVEL", "info"),
+		DatabaseURL:  os.Getenv("DATABASE_URL"),
+		DBMaxConns:   maxConns,
+		DBMinConns:   minConns,
+		GRPCPort:     getEnv("METADATA_GRPC_PORT", "50051"),
+		OTLPEndpoint: os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
 	}
 
 	if cfg.DatabaseURL == "" {
@@ -110,6 +114,7 @@ func LoadGateway() (*GatewayConfig, error) {
 		S3:                      s3Cfg,
 		KafkaBrokers:            parseCSVEnv("KAFKA_BROKERS", "localhost:19092"),
 		KafkaTopicMediaUploaded: getEnv("KAFKA_TOPIC_MEDIA_UPLOADED", "media.uploaded"),
+		OTLPEndpoint:            os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
 	}
 
 	if len(cfg.JWTSecret) < 16 {
@@ -140,6 +145,7 @@ func LoadWorker() (*WorkerConfig, error) {
 		KafkaTopicMediaDLQ:      getEnv("KAFKA_TOPIC_MEDIA_DLQ", "media.uploaded.dlq"),
 		KafkaConsumerGroup:      getEnv("KAFKA_CONSUMER_GROUP", "assetflow-media-workers"),
 		MaxUploadSizeBytes:      maxBytes,
+		OTLPEndpoint:            os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
 	}, nil
 }
 

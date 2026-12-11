@@ -10,7 +10,11 @@ import (
 
 	"github.com/Inf-R/assetflow/internal/worker"
 	"github.com/Inf-R/assetflow/pkg/events"
+	"github.com/Inf-R/assetflow/pkg/telemetry"
 	"github.com/twmb/franz-go/pkg/kgo"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 const (
@@ -102,23 +106,39 @@ func (c *Consumer) Run(ctx context.Context, pipeline *worker.Pipeline) error {
 }
 
 func (c *Consumer) processRecord(ctx context.Context, pipeline *worker.Pipeline, rec *kgo.Record) {
+	// Extract W3C traceparent injected by api-gateway so Jaeger links gateway -> Redpanda -> worker -> metadata-service
+	parentCtx := otel.GetTextMapPropagator().Extract(ctx, telemetry.KafkaHeaderCarrier{Headers: &rec.Headers})
+	spanCtx, span := otel.Tracer("media-worker").Start(
+		parentCtx,
+		"kafka.consume "+rec.Topic,
+		trace.WithSpanKind(trace.SpanKindConsumer),
+		trace.WithAttributes(
+			attribute.String("messaging.system", "kafka"),
+			attribute.String("messaging.destination.name", rec.Topic),
+			attribute.Int64("messaging.kafka.offset", rec.Offset),
+		),
+	)
+	defer span.End()
+
 	var ev events.MediaUploadedEvent
 	if err := json.Unmarshal(rec.Value, &ev); err != nil {
+		span.RecordError(err)
 		if c.logger != nil {
 			c.logger.Error("malformed JSON in media.uploaded record, routing to DLQ", slog.Any("error", err))
 		}
 		_ = c.PublishDLQ(context.Background(), string(rec.Key), rec.Value, "malformed event JSON: "+err.Error(), 1)
 		return
 	}
+	span.SetAttributes(attribute.String("asset.id", ev.AssetID))
 
 	var lastErr error
 	for attempt := 1; attempt <= c.maxRetries; attempt++ {
-		err := pipeline.HandleEvent(ctx, ev, rec.Value)
+		err := pipeline.HandleEvent(spanCtx, ev, rec.Value)
 		if err == nil {
 			return
 		}
 		if worker.IsPermanent(err) {
-			// Permanent failure already marked FAILED & published to DLQ inside pipeline
+			span.RecordError(err)
 			return
 		}
 
@@ -142,5 +162,6 @@ func (c *Consumer) processRecord(ctx context.Context, pipeline *worker.Pipeline,
 		}
 	}
 
+	span.RecordError(lastErr)
 	pipeline.MarkExhausted(context.Background(), ev.AssetID, rec.Value, lastErr, c.maxRetries)
 }

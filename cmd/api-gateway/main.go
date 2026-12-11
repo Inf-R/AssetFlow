@@ -20,7 +20,9 @@ import (
 	"github.com/Inf-R/assetflow/internal/gateway/service"
 	"github.com/Inf-R/assetflow/pkg/jwt"
 	"github.com/Inf-R/assetflow/pkg/s3client"
+	"github.com/Inf-R/assetflow/pkg/telemetry"
 	"github.com/gin-gonic/gin"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
@@ -28,7 +30,7 @@ import (
 
 // @title           AssetFlow API Gateway
 // @version         1.0
-// @description     Distributed Media & Document Processing Pipeline — REST Gateway with S3 Presigned URLs, gRPC Metadata Service, and Redpanda/Kafka Event Streaming.
+// @description     Distributed Media & Document Processing Pipeline — REST Gateway with S3 Presigned URLs, gRPC Metadata Service, Redpanda/Kafka Event Streaming, OpenTelemetry Tracing, and Prometheus Metrics.
 // @BasePath        /
 // @securityDefinitions.apikey BearerAuth
 // @in              header
@@ -56,10 +58,22 @@ func main() {
 
 	ctx := context.Background()
 
-	// 1. gRPC connection to metadata-service
+	shutdownTracer, err := telemetry.InitTracer(ctx, "api-gateway", cfg.OTLPEndpoint)
+	if err != nil {
+		logger.Warn("failed to initialize OpenTelemetry tracer, continuing without tracing", slog.Any("error", err))
+	} else {
+		defer func() {
+			shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = shutdownTracer(shutCtx)
+		}()
+	}
+
+	// 1. gRPC connection to metadata-service with OTel trace propagation
 	grpcConn, err := grpc.NewClient(
 		cfg.MetadataGRPCAddr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithStatsHandler(otelgrpc.NewClientHandler()),
 	)
 	if err != nil {
 		logger.Error("failed to initialize metadata-service gRPC client", slog.Any("error", err))

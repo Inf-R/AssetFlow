@@ -15,6 +15,7 @@ import (
 	"github.com/Inf-R/assetflow/pkg/events"
 	"github.com/Inf-R/assetflow/pkg/jwt"
 	"github.com/Inf-R/assetflow/pkg/s3client"
+	"github.com/Inf-R/assetflow/pkg/telemetry"
 	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -245,6 +246,8 @@ func (s *GatewayService) RequestPresignedUpload(ctx context.Context, ownerID str
 		return nil, err
 	}
 
+	telemetry.UploadsPresignedTotal.Inc()
+
 	return &PresignUploadResponse{
 		Asset:        toAssetDTO(createRes.GetAsset()),
 		UploadURL:    uploadURL,
@@ -305,6 +308,8 @@ func (s *GatewayService) CompleteUpload(ctx context.Context, ownerID, assetID st
 	if err := s.publisher.PublishMediaUploaded(ctx, ev); err != nil {
 		return nil, fmt.Errorf("publish media uploaded event: %w", err)
 	}
+
+	telemetry.UploadsCompletedTotal.Inc()
 
 	dto := toAssetDTO(updated)
 	return &dto, nil
